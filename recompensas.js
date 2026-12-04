@@ -67,7 +67,7 @@
   const desconto = nome => { const m = /R\$\s*(\d+(?:[.,]\d+)?)/i.exec(nome || ''); return m && /desconto/i.test(nome) ? Number(m[1].replace(',', '.')) : 0; };
 
   /** Calcula o perfil de uma cliente a partir dos agendamentos dela */
-  function calcular(ags, cfg, k) {
+  function calcular(ags, cfg, k, incluirProgresso = false) {
     const r = cfgDe(cfg);
     const conc = ags.filter(a => a.status === 'concluido').sort((a, b) => (a.data + a.ini).localeCompare(b.data + b.ini));
     const faltas = ags.filter(a => a.status === 'falta').length;
@@ -76,23 +76,31 @@
     const ganhas = Math.max(0, conc.reduce((s, a) => s + r.porAtendimento + (natalDe(a) ? r.bonusNatal : 0), 0) + extra);
     const usadas = conc.reduce((s, a) => s + (a.recompensa && a.recompensa.aplicada ? Number(a.recompensa.custo) || 0 : 0), 0);
     const porMes = {}; conc.forEach(a => { const m = String(a.data || '').slice(0, 7); porMes[m] = (porMes[m] || 0) + 1; });
-    const ok = {
-      reserva: ags.some(a => ['pendente', 'confirmado', 'concluido'].includes(a.status)),
-      estreia: conc.length >= 1,
-      natal: conc.some(natalDe),
-      pix: ags.filter(a => a.entrada && a.entrada.status === 'recebida').length >= 3,
-      explora: new Set(conc.map(a => a.servicoId || a.servicoNome)).size >= 3,
-      mensal: Object.values(porMes).some(n => n >= 2),
-      fiel: conc.length >= 5,
-      presente: conc.length >= 5 && faltas === 0,
-      rainha: conc.length >= 10
+    const servicos = new Set(conc.flatMap(a => Array.isArray(a.servicos) && a.servicos.length
+      ? a.servicos.map(s => s?.id || s?.nome)
+      : [a.servicoId || a.servicoNome]).filter(Boolean));
+    const meta = (valor, alvo) => ({ atual: Math.min(valor, alvo), alvo });
+    const progresso = {
+      reserva: meta(ags.some(a => ['pendente', 'confirmado', 'concluido'].includes(a.status)) ? 1 : 0, 1),
+      estreia: meta(conc.length, 1),
+      natal: meta(conc.some(natalDe) ? 1 : 0, 1),
+      pix: meta(ags.filter(a => a.entrada?.status === 'recebida').length, 3),
+      explora: meta(servicos.size, 3),
+      mensal: meta(Math.max(0, ...Object.values(porMes)), 2),
+      fiel: meta(conc.length, 5),
+      presente: { ...meta(conc.length, 5), impedida: faltas > 0 },
+      rainha: meta(conc.length, 10)
     };
     const ultimo = ags.map(a => a.nome).filter(Boolean).pop() || '';
     return {
       nome: ultimo.trim().split(/\s+/)[0] || 'Cliente',
       concluidos: conc.length,
       ganhas, usadas, estrelas: Math.max(0, ganhas - usadas),
-      emblemas: emblemas(cfg).filter(e => ok[e.id]).map(e => e.id), extra,
+      emblemas: emblemas(cfg).filter(e => {
+        const m = progresso[e.id];
+        return !m.impedida && m.atual >= m.alvo;
+      }).map(e => e.id), extra,
+      ...(incluirProgresso ? { progresso } : {}),
       ultimaVisita: conc.length ? conc[conc.length - 1].data : ''
     };
   }
