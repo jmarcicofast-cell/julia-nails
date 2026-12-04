@@ -215,7 +215,7 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--rose
       <div class="k"><span class="xk">🎄 </span><span id="nomeNegocio">Júlia Marcico Nails</span></div>
       <h1 id="tituloView">Agenda</h1>
     </div>
-    <button class="btn s" data-act="copiarLink" title="Copiar link de agendamento">
+    <button class="btn s" data-act="copiarLink" title="Copiar link de agendamento" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
       Link
     </button>
@@ -224,6 +224,10 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--rose
 </header>
 
 <main class="wrap">
+  <div class="card center stack" id="carregamento">
+    <p class="muted" role="status">Carregando a agenda…</p>
+    <a class="btn s" href="">Recarregar</a>
+  </div>
   <section class="view on" id="v-agenda"></section>
   <section class="view" id="v-encaixes"></section>
   <section class="view" id="v-fin"></section>
@@ -231,7 +235,7 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--rose
   <section class="view" id="v-ajustes"></section>
 </main>
 
-<nav class="tabbar"><div class="tabbar-in">
+<nav class="tabbar" aria-label="Páginas do painel" hidden><div class="tabbar-in">
   <button class="tab on" data-v="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda<span class="badge" data-b="agenda" hidden></span></button>
   <button class="tab" data-v="encaixes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Encaixes<span class="badge" data-b="encaixes" hidden></span></button>
   <button class="tab" data-v="fin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>Financeiro</button>
@@ -859,7 +863,7 @@ function juntaFaixas(lista){
 }
 function cardEstrelas(){
   const r = R.cfgDe(C()); if (!r.ativo) return '';
-  const grupos = {}; S.ags.forEach(a => { const k = R.chave(a.telefone); if (k) (grupos[k] ||= []).push(a); });
+  const grupos = {}; S.ags.forEach(a => { const k = R.chave(a.telefone); if (k) (grupos[k] = grupos[k] || []).push(a); });
   const lista = Object.entries(grupos).map(([k, ags]) => { const p = R.calcular(ags, C(), k); const nm = ags.slice().sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0))[0].nome; return { k, nome: nm, p }; })
     .sort((a, b) => b.p.estrelas - a.p.estrelas || a.nome.localeCompare(b.nome, 'pt-BR'));
   return `<div class="card stack"><h3>⭐ Estrelinhas das clientes</h3>
@@ -872,7 +876,11 @@ function cardBloqueios(){
   const c = C(); const hj = hojeYmd();
   const folgas = (c.bloqueios || []).filter(b => b >= hj).sort();
   const extras = (c.extras || []).filter(x => x.slice(0, 10) >= hj).sort();
-  const porDia = {}; (c.travas || []).filter(x => x.slice(0, 10) >= hj).forEach(x => { (porDia[x.slice(0, 10)] ||= []).push(x.slice(11)); });
+  const porDia = {};
+  (c.travas || []).filter(x => x.slice(0, 10) >= hj).forEach(x => {
+    const dia = x.slice(0, 10);
+    (porDia[dia] = porDia[dia] || []).push(x.slice(11));
+  });
   // junta folgas seguidas em períodos (ex.: férias)
   const per = []; folgas.forEach(d => { const u = per[per.length - 1]; const ant = parseYmd(d); ant.setDate(ant.getDate() - 1); if (u && u.ate === ymd(ant)) { u.ate = d; u.dias.push(d); } else per.push({ de: d, ate: d, dias: [d] }); });
   const linha = (txt, sub, acts) => `<div class="row between" style="flex-wrap:nowrap;padding:8px 0;border-top:1px solid var(--line)"><div><b class="small">${txt}</b>${sub ? `<div class="muted small">${sub}</div>` : ''}</div><div class="row" style="flex-wrap:nowrap">${acts}</div></div>`;
@@ -1173,21 +1181,48 @@ function seedDemo(){
   store.add('conversas/c1/msgs', { de: 'cliente', texto: 'Oi! Você faz blindagem nas unhas?', em: Date.now() - 36e5 });
 }
 
-$('#v-agenda').innerHTML = '<p class="muted center mt">Carregando…</p>';
-await initStore().catch(e => { console.error(e); toast('Não consegui conectar ao Firebase. Confira o config.js.'); });
+const carregamento = $('#carregamento');
+const falhaInicial = () => {
+  carregamento.querySelector('[role="status"]').textContent = 'Não consegui carregar a agenda. Confira sua conexão e recarregue.';
+};
+function abrirPainel(){
+  start();
+  carregamento.hidden = true;
+  $('.tabbar').hidden = false;
+  $('[data-act="copiarLink"]').disabled = false;
+}
 
-if (DEMO){
-  $('#demo').hidden = false; seedDemo(); start();
-} else if (fb){
+const esperaInicial = setTimeout(falhaInicial, 15000);
+async function iniciar(){
+  if (!window.APP_CONFIG || !N || !R) throw new Error('Arquivos do painel indisponíveis.');
+  await initStore();
+  if (DEMO){
+    $('#demo').hidden = false;
+    seedDemo();
+    abrirPainel();
+    clearTimeout(esperaInicial);
+    return;
+  }
   let started = false;
   const admin = String(CFG.adminEmail || '').toLowerCase();
   fb.au.onAuthStateChanged(fb.auth, u => {
+    clearTimeout(esperaInicial);
     if (u && (u.email || '').toLowerCase() === admin){
-      $('#login').hidden = true; if (!started){ started = true; start(); }
+      $('#login').hidden = true;
+      if (!started){
+        carregamento.hidden = false;
+        try { abrirPainel(); started = true; }
+        catch (e) { console.error(e); falhaInicial(); }
+      }
     } else {
       if (u){ $('#loginErr').textContent = 'Essa conta não tem acesso a este painel.'; fb.au.signOut(fb.auth); }
       $('#login').hidden = false;
+      carregamento.hidden = true;
     }
+  }, e => {
+    clearTimeout(esperaInicial);
+    console.error(e);
+    falhaInicial();
   });
   $('#loginForm').onsubmit = async e => {
     e.preventDefault(); const f = e.target; $('#loginErr').textContent = '';
@@ -1201,6 +1236,7 @@ if (DEMO){
     catch (err) { $('#loginErr').textContent = 'Não consegui enviar. Confira o e-mail.'; }
   };
 }
+iniciar().catch(e => { clearTimeout(esperaInicial); console.error(e); falhaInicial(); });
 </script>
 </body>
 </html>

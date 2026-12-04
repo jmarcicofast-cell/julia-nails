@@ -261,8 +261,12 @@ body:not(.sem-login) #acesso{display:none}
 <section class="wrap acesso" id="acesso">
   <div class="card stack">
     <div class="ac-top"><div id="acMn"></div><div><h3 id="acTit">Entre para agendar</h3><p class="muted small" id="acSub">Use seu e-mail e senha. Primeira vez? Crie sua conta em 1 minutinho.</p></div></div>
-    <div class="ac-tabs"><button type="button" class="on" data-ac="entrar">Entrar</button><button type="button" data-ac="criar">Criar conta</button></div>
-    <form id="acForm" class="stack" autocomplete="on">
+    <div id="carregamento" class="stack">
+      <p class="muted" role="status">Carregando o agendamento…</p>
+      <a class="btn s" href="">Recarregar</a>
+    </div>
+    <div class="ac-tabs" hidden><button type="button" class="on" data-ac="entrar">Entrar</button><button type="button" data-ac="criar">Criar conta</button></div>
+    <form id="acForm" class="stack" autocomplete="on" hidden>
       <div class="so-criar" hidden><label class="f">Seu nome</label><input name="nome" autocomplete="name"></div>
       <div class="so-criar" hidden><label class="f">Seu WhatsApp com DDD</label><input name="telefone" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999"></div>
       <div><label class="f">E-mail</label><input name="email" type="email" autocomplete="email" required></div>
@@ -478,6 +482,8 @@ function go(v){
   if (v === 'chat') abrirChatSeTiver();
   if (v === 'meus') renderMeus();
   if (v === 'perfil') renderPerfil();
+  const conteudo = $('main').getBoundingClientRect().top + window.scrollY;
+  scrollTo(0, conteudo - $('.tabs').offsetHeight);
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
 
@@ -537,7 +543,7 @@ function renderPassos(){
   <div class="card stack ${s ? '' : 'dim'}"><div class="step"><span>2</span><h3>Escolha o dia</h3></div>
     ${calendario(dias)}</div>
   <div class="card stack ${s && S.dia ? '' : 'dim'}"><div class="step"><span>3</span><h3>Escolha o horário</h3></div>
-    ${!S.dia ? '<p class="muted small">Escolha um dia para ver os horários.</p>' : slots.length ? `<div class="slots">${slots.map(h => `<button class="slot ${h === S.hora ? 'on' : ''}" data-act="hora" data-h="${h}">${h}</button>`).join('')}</div>` : `<div style="display:flex;gap:10px;align-items:center">${natalOn() ? MamaeNoel.mini() : ''}<p class="muted small">Sem horários livres nesse dia. Tente outro dia ou entre na lista de encaixe abaixo.</p></div>`}</div>`;
+    ${!S.dia ? '<p class="muted small">Escolha um dia para ver os horários.</p>' : slots.length ? `<div class="slots">${slots.map(h => `<button class="slot ${h === S.hora ? 'on' : ''}" data-act="hora" data-h="${h}">${h}</button>`).join('')}</div>` : `<div style="display:flex;gap:10px;align-items:center">${natalOn() && window.MamaeNoel ? MamaeNoel.mini() : ''}<p class="muted small">Sem horários livres nesse dia. Tente outro dia ou entre na lista de encaixe abaixo.</p></div>`}</div>`;
   const form = $('#dados');
   form.hidden = !(s && S.dia && S.hora);
   if (!form.hidden){
@@ -619,7 +625,7 @@ async function enviarPedido(id, ag, btn){
   S.serv = null; S.dia = null; S.hora = null; S.recSel = ''; renderPassos();
   const w = S.cfg.whatsapp; const en = ag.entrada;
   const msg = `Oi! Acabei de pedir um horário pelo link 💅\n${ag.servicoNome} · ${dataLonga(ag.data)} às ${ag.ini}\nNome: ${ag.nome}` + (ag.deco ? `\nDecoração: ${ag.deco}` : '') + (en ? `\n\nJá paguei a entrada de ${brl(en.valor)} no ${en.forma === 'cartao' ? 'cartão' : 'Pix'}. Segue o comprovante:` : '');
-  sheet(`<div class="stack center">${natalOn() ? MamaeNoel.comemorando() : '<div class="ok">💅</div>'}<h2>Pedido enviado!</h2>
+  sheet(`<div class="stack center">${natalOn() && window.MamaeNoel ? MamaeNoel.comemorando() : '<div class="ok">💅</div>'}<h2>Pedido enviado!</h2>
     <p class="muted">${esc(ag.servicoNome)}<br><span>${dataLonga(ag.data)}</span> às ${ag.ini}</p>
     <p class="small">${en ? `Recebemos seu aviso de pagamento da entrada (${brl(en.valor)}). Assim que for conferido, seu horário é confirmado e você vê em <b>Meus horários</b>.` : 'Seu horário está reservado. Assim que for confirmado, você recebe uma mensagem e vê em <b>Meus horários</b>.'}</p>
     ${recOn() ? `<p class="small" style="color:var(--gold);font-weight:700">⭐ Você ganha +${R.cfgDe(S.cfg).porAtendimento + (natalOn() ? R.cfgDe(S.cfg).bonusNatal : 0)} estrelinhas quando concluir este atendimento!${ag.recompensa ? `<br>🎁 Prêmio pedido: ${esc(ag.recompensa.nome)}` : ''}</p>` : ''}
@@ -743,7 +749,13 @@ let unsubMsgs = null, unsubConv = null;
 function abrirChatSeTiver(){
   const id = lsGet('conversaId'); const m = me();
   if (id && m.nome){ $('#chatIdent').hidden = true; $('#chatBox').hidden = false; ligarChat(id); }
-  else { const f = $('#chatIdent'); f.hidden = false; $('#chatBox').hidden = true; f.nome.value ||= m.nome || ''; f.telefone.value ||= m.telefone || ''; }
+  else {
+    const f = $('#chatIdent');
+    f.hidden = false;
+    $('#chatBox').hidden = true;
+    if (!f.nome.value) f.nome.value = m.nome || '';
+    if (!f.telefone.value) f.telefone.value = m.telefone || '';
+  }
 }
 function ligarChat(id){
   if (unsubMsgs) { renderMsgs(); marcarLida(); return; }
@@ -781,7 +793,15 @@ const ACTS = {
   serv: d => { if (S.serv !== d.id) S.adds = []; S.serv = d.id; S.hora = null; renderPassos(); },
   dia: d => { S.dia = d.d; S.hora = null; renderPassos(); },
   mes: d => { const ms = [...new Set(diasDisponiveis().map(x => x.slice(0, 7)))]; const i = ms.indexOf(S.mes) + Number(d.n); if (ms[i]) { S.mes = ms[i]; renderPassos(); } },
-  hora: d => { S.hora = d.h; renderPassos(); const f = $('#dados'); const m = me(); f.nome.value ||= S.user?.nome || m.nome || ''; f.telefone.value ||= S.user?.telefone || m.telefone || ''; setTimeout(() => f.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); },
+  hora: d => {
+    S.hora = d.h;
+    renderPassos();
+    const f = $('#dados');
+    const m = me();
+    if (!f.nome.value) f.nome.value = S.user?.nome || m.nome || '';
+    if (!f.telefone.value) f.telefone.value = S.user?.telefone || m.telefone || '';
+    setTimeout(() => f.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  },
   encaixe: () => formEncaixe(),
   irAgendar: () => go('agendar'),
   emblema: d => { const e = R.emblemas(S.cfg).find(x => x.id === d.id); if (!e) return; const on = (perfilAtual().emblemas || []).includes(d.id); toast(`${e.ic} ${e.nome} — ${on ? 'conquistado!' : e.como}`); },
@@ -836,7 +856,7 @@ function vigiarAgsDaConta(){
 }
 function telaAcesso(){
   let modo = 'entrar'; const f = $('#acForm');
-  $('#acMn').innerHTML = MamaeNoel.mini();
+  if (window.MamaeNoel) $('#acMn').innerHTML = MamaeNoel.mini();
   const pinta = () => {
     document.querySelectorAll('[data-ac]').forEach(b => b.classList.toggle('on', b.dataset.ac === modo));
     f.querySelectorAll('.so-criar').forEach(x => x.hidden = modo !== 'criar');
@@ -870,10 +890,16 @@ function telaAcesso(){
 /* ================= INÍCIO ================= */
 S.tab = 'agendar';
 $('#luzes').innerHTML = (() => { const n = 14, cores = ['#e23b3b', '#f2c14e', '#3fae6a', '#4aa3df']; let b = '', d = 'M0 4'; for (let i = 0; i < n; i++){ const x = 14 + i * (372 / (n - 1)); const y = i % 2 ? 13 : 6; d += ` L${x.toFixed(1)} ${y}`; b += `<g class="b"><rect x="${(x - 2).toFixed(1)}" y="${y}" width="4" height="4" rx="1" fill="#2a3b2f"/><ellipse cx="${x.toFixed(1)}" cy="${y + 10}" rx="4.2" ry="6.5" fill="${cores[i % 4]}"/></g>`; } return `<svg viewBox="0 0 400 30" preserveAspectRatio="xMidYMin slice"><path d="${d} L400 4" fill="none" stroke="#2a3b2f" stroke-width="1.4" stroke-linejoin="round"/>${b}</svg>`; })();
-$('#mnHero').innerHTML = MamaeNoel.acenando();
+if (window.MamaeNoel) $('#mnHero').innerHTML = MamaeNoel.acenando();
 $('#snow').innerHTML = Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 47) % 100}%;width:${3 + (i % 4)}px;height:${3 + (i % 4)}px;animation-duration:${7 + (i % 5) * 1.7}s;animation-delay:-${(i * 1.3) % 9}s"></i>`).join('');
-try { await initStore(); } catch (e) { console.error(e); $('#passos').innerHTML = '<div class="card center muted">Não consegui carregar a agenda agora. Tente de novo em instantes.</div>'; }
-if (DEMO || fb){
+const carregamento = $('#carregamento');
+const falhaInicial = () => {
+  carregamento.querySelector('[role="status"]').textContent = 'Não consegui carregar o agendamento. Confira sua conexão e recarregue.';
+};
+const esperaInicial = setTimeout(falhaInicial, 15000);
+async function iniciar(){
+  if (!window.APP_CONFIG || !N || !R) throw new Error('Arquivos do agendamento indisponíveis.');
+  await initStore();
   store.watchDoc('config', 'geral', c => {
     S.cfg = c || (DEMO ? DEFAULT_CONFIG : null);
     if (S.cfg){
@@ -891,9 +917,13 @@ if (DEMO || fb){
   store.watch('ocupados', os => { S.ocup = os; renderPassos(); });
   watchMeus(); vigiarConversa(); ligarPerfil();
   telaAcesso();
+  carregamento.hidden = true;
+  $('.ac-tabs').hidden = false;
+  $('#acForm').hidden = false;
   if (DEMO){ const e = lsGet('demo:sessao'); const c = e && (lsGet('demo:contas') || {})[e]; if (c) conta.ligar({ uid: c.uid, email: e }); }
   else fb.au.onAuthStateChanged(fb.auth, u => { if (u){ if (!S.user || S.user.uid !== u.uid) conta.ligar(u); } else { S.user = null; document.body.classList.add('sem-login'); } });
 }
+iniciar().catch(e => { console.error(e); falhaInicial(); }).finally(() => clearTimeout(esperaInicial));
 </script>
 </body>
 </html>
