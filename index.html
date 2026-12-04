@@ -293,9 +293,11 @@ const store = {
     if (DEMO){ const c = demoCol(path); delete c[id]; demoSave(path, c); return; }
     await fb.f.deleteDoc(fb.f.doc(fb.db, path, id));
   },
-  watch(path, cb, onErr){
-    if (DEMO) return onBus(() => cb(Object.entries(demoCol(path)).map(([id, d]) => ({ id, ...d }))));
-    return fb.f.onSnapshot(fb.f.collection(fb.db, path), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), e => { console.error(path, e); onErr && onErr(e); });
+  watch(path, cb, onErr, includeMetadataChanges = false){
+    if (DEMO) return onBus(() => cb(Object.entries(demoCol(path)).map(([id, d]) => ({ id, ...d })), false));
+    return fb.f.onSnapshot(fb.f.collection(fb.db, path), { includeMetadataChanges },
+      s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })), s.metadata.fromCache),
+      e => { console.error(path, e); onErr && onErr(e); });
   },
   watchDoc(path, id, cb){
     if (DEMO) return onBus(() => { const d = demoCol(path)[id]; cb(d ? { id, ...d } : null); });
@@ -563,6 +565,16 @@ function travaToggle(sel, t, e){
 
 function renderAgenda(){
   const el = $('#v-agenda'); const sel = S.sel; const hoje = ymd(new Date());
+  const proximoDia = parseYmd(hoje);
+  proximoDia.setDate(proximoDia.getDate() + 1);
+  const amanha = ymd(proximoDia);
+  const marcadosAmanha = sel === hoje ? S.ags.filter(a => a.data === amanha && a.status === 'confirmado').sort(byDT) : [];
+  const sincronizacao = {
+    carregando: 'Buscando os pedidos e horários da agenda…',
+    cache: 'Aguardando a sincronização. Os pedidos mais recentes podem demorar a aparecer.',
+    erro: 'Não consegui sincronizar os agendamentos. Recarregue a agenda para tentar de novo.',
+    permissao: 'Sua conta está sem acesso aos agendamentos. Confira o login da proprietária.'
+  }[S.agendaSync || 'carregando'];
   const pend = S.ags.filter(a => a.status === 'pendente').sort(byDT);
   const base = parseYmd(sel); const start = new Date(base); start.setDate(base.getDate() - base.getDay());
   let days = '';
@@ -576,17 +588,21 @@ function renderAgenda(){
   const previsto = validos.reduce((s, a) => s + (Number(a.status === 'concluido' ? a.valorPago : a.preco) || 0), 0);
   const mesAno = base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   el.innerHTML = `
+    ${sincronizacao ? `<div class="card row between" role="status"><p class="muted small">${sincronizacao}</p>${S.agendaSync && S.agendaSync !== 'carregando' ? '<a class="btn s" href="">Recarregar</a>' : ''}</div>` : ''}
     ${pend.length ? `<div class="card pend"><div class="row between"><h3>Pedidos para aprovar</h3><span class="chip pendente">${pend.length}</span></div>
       ${pend.map(a => `<div class="pitem mt"><b>${esc(a.nome)}</b><div class="muted small">${esc(a.servicoNome)} · ${fmtCurto(a.data)} às ${a.ini} · ${brl(a.preco)}</div>
       ${decoTxt(a)}${recTxt(a)}${a.obs ? `<div class="obs">“${esc(a.obs)}”</div>` : ''}
       ${a.entrada ? `<div class="mt">${chipEntrada(a)}</div>` : ''}
       <div class="acts"><button class="btn g s" data-act="confirmar" data-id="${a.id}">Confirmar</button><button class="btn r s" data-act="recusar" data-id="${a.id}">Recusar</button><a class="btn s" target="_blank" rel="noopener" href="${waLink(a.telefone, 'Oi ' + pn(a.nome) + '!')}">WhatsApp</a></div></div>`).join('')}</div>` : ''}
+    ${marcadosAmanha.length ? `<div class="card stack"><div class="row between"><h3>Horários de amanhã</h3><button class="btn s" data-act="dia" data-d="${amanha}">Abrir dia</button></div>
+      ${marcadosAmanha.map(a => `<div><b>${esc(a.ini)} · ${esc(a.nome)}</b><p class="muted small">${esc(a.servicoNome)}</p></div>`).join('')}</div>` : ''}
     <div class="row between"><div class="row"><button class="btn s ghost" data-act="semana" data-n="-7" aria-label="Semana anterior">‹</button><h2 class="cap">${mesAno}</h2><button class="btn s ghost" data-act="semana" data-n="7" aria-label="Próxima semana">›</button></div>
-      <div class="row">${sel !== hoje ? `<button class="btn s" data-act="dia" data-d="${hoje}">Hoje</button>` : ''}<button class="btn p s" data-act="novo">+ Marcar</button></div></div>
+      <button class="btn p s" data-act="novo">+ Marcar</button></div>
+    <div class="row">${sel !== hoje ? `<button class="btn s" data-act="dia" data-d="${hoje}">Hoje</button>` : ''}${sel !== amanha ? `<button class="btn s" data-act="dia" data-d="${amanha}">Amanhã</button>` : ''}</div>
     <div class="days">${days}</div>
     <div class="row between"><h3 class="cap">${dataLonga(sel)}</h3><span class="muted small">${validos.length} atend. · ${brl(previsto)}</span></div>
     ${painelHorarios(sel)}
-    ${doDia.length ? doDia.map(cardAg).join('') : `<div class="card empty">Nenhum horário marcado.<div class="mt"><button class="btn p s" data-act="novo">+ Marcar horário</button></div></div>`}
+    ${doDia.length ? doDia.map(cardAg).join('') : !sincronizacao ? `<div class="card empty">Nenhum horário marcado para este dia.<div class="mt"><button class="btn p s" data-act="novo">+ Marcar horário</button></div></div>` : ''}
     <button class="fab" data-act="novo" aria-label="Novo horário">+</button>`;
   const dt = $('#trv'); if (dt) dt.ontoggle = () => { S.trvAberto = dt.open; };
 }
@@ -1135,7 +1151,13 @@ function start(){
     document.querySelector('meta[name=theme-color]').content = on ? '#8e1620' : '#c4507a';
     render();
   });
-  store.watch('agendamentos', x => { S.ags = x; render(); agendarSync(); });
+  store.watch('agendamentos', (x, fromCache) => {
+    S.agendaSync = fromCache ? 'cache' : 'pronta';
+    S.ags = x; render(); agendarSync();
+  }, e => {
+    S.agendaSync = e.code === 'permission-denied' ? 'permissao' : 'erro';
+    render();
+  }, true);
   store.watch('encaixes', x => { S.enc = x; render(); });
   store.watch('clientes', x => { S.clientes = x; });
   store.watch('vendas', x => { S.vendas = x; render(); });
