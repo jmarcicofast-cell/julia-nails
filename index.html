@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Great+Vibes&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js"></script>
 <script src="natal.js"></script>
-<script src="recompensas.js?v=clube2"></script>
+<script src="recompensas.js?v=ranking"></script>
 <script src="qrcode.js"></script>
 <script>try{if(localStorage.getItem("natalOff")==="1")document.documentElement.removeAttribute("data-natal")}catch(e){}</script>
 <style>
@@ -246,6 +246,12 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--rose
 .cl-ficha-corpo ul{padding-left:20px;margin:6px 0}.cl-ficha-corpo .cl-missoes{list-style:none;padding:0}
 .cl-missoes li{padding:8px 0;display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
 .cl-missoes strong{font-size:13px;text-align:right;align-self:center}.cl-ok{color:var(--green)}
+.cl-premios{background:var(--rose-soft);border-color:var(--line);margin-bottom:14px}
+#cl-premios{scroll-margin-top:100px}
+.cl-ranking{margin:0;padding-left:24px}
+.cl-ranking li{padding:9px 0;border-bottom:1px solid var(--line)}
+.cl-ranking li:last-child{border-bottom:0}
+.cl-ranking small{display:block;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:560px){.cl-filtros{grid-template-columns:1fr 1fr}.cl-filtros label:first-child{grid-column:1/-1}.studio-stats>div{padding:10px}.tab{font-size:10px}.card{padding:14px}}
 @media(min-width:900px){.wrap{padding:26px 24px 120px}.top-in{padding:0 24px}.tabbar-in{gap:8px}.tab{font-size:12px;flex-direction:row;justify-content:center;gap:7px}.fab{right:max(22px,calc(50% - 395px))}}
 </style>
@@ -271,6 +277,9 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--rose
     <p class="muted" role="status">Carregando a agenda…</p>
     <a class="btn s" href="">Recarregar</a>
   </div>
+  <div class="card cl-premios row between" id="avisoPremios" hidden>
+    <p id="avisoPremiosTexto" role="status"></p><button class="btn s" data-act="verPremios">Ver prêmios</button>
+  </div>
   <section class="view on" id="v-agenda"></section>
   <section class="view" id="v-encaixes"></section>
   <section class="view" id="v-fin"></section>
@@ -281,6 +290,16 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--rose
         <button class="studio-link" data-act="configClube">Configurar clube</button></div>
       <p class="note" id="cl-pausado" hidden>O programa de benefícios está pausado.</p>
       <div class="studio-stats"><div><strong id="cl-total"></strong><span>Clientes no clube</span></div><div><strong id="cl-conquistas"></strong><span>Missões concluídas</span></div><div><strong id="cl-pedidos"></strong><span>Resgates solicitados</span></div></div>
+      <section class="card stack" id="cl-premios" hidden>
+        <div class="row between"><h2>Prêmios disponíveis</h2><button class="btn s" data-act="marcarPremiosVistos" hidden>Marcar como vistos</button></div>
+        <ul class="cl-ranking" id="cl-liberados"></ul>
+      </section>
+      <section class="card stack" id="cl-ranking" hidden>
+        <h2>Ranking de proximidade</h2>
+        <p class="muted small">Ordenado por quantas estrelas faltam para o próximo prêmio.</p>
+        <ol class="cl-ranking" id="cl-proximas"></ol>
+        <button class="btn s" data-act="verRankingCompleto" hidden>Ver ranking completo</button>
+      </section>
       <div class="card" id="cl-quadro"><h2>Conquistas por missão</h2><div id="cl-placar"></div></div>
       <div class="card cl-diretorio"><div class="row between"><h2>Clientes do clube</h2><small class="muted" id="cl-encontradas" aria-live="polite"></small></div>
         <div class="cl-filtros"><label>Nome da cliente<input type="search" id="cl-busca" placeholder="Pesquisar cliente"></label>
@@ -297,7 +316,7 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--rose
   <button class="tab on" data-v="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda<span class="badge" data-b="agenda" hidden></span></button>
   <button class="tab" data-v="encaixes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Encaixes<span class="badge" data-b="encaixes" hidden></span></button>
   <button class="tab" data-v="fin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>Financeiro</button>
-  <button class="tab" data-v="clube" aria-label="Clube de benefícios"><span aria-hidden="true" style="font-size:22px;line-height:23px">✧</span>Clube</button>
+  <button class="tab" data-v="clube" aria-label="Clube de benefícios"><span aria-hidden="true" style="font-size:22px;line-height:23px">✧</span>Clube<span class="badge" id="cl-distintivo" hidden></span></button>
   <button class="tab" data-v="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat<span class="badge" data-b="chat" hidden></span></button>
   <button class="tab" data-v="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Ajustes</button>
 </div></nav>
@@ -514,6 +533,7 @@ const msgEncaixe = e => `Oi ${pn(e.nome)}! Aqui é da ${C().nome} 💅 Abriu uma
 
 /* ================= RENDER ================= */
 function render(){
+  atualizarPremiosClube();
   renderBadges();
   if (S.view === 'agenda') renderAgenda();
   if (S.view === 'encaixes') renderEncaixes();
@@ -935,6 +955,9 @@ function fecharChat(){ S.chat = null; unsubMsgs && unsubMsgs(); unsubMsgs = null
 
 /* ================= CLUBE DE BENEFÍCIOS ================= */
 const filtrosClube = { busca: '', missao: '', situacao: '' };
+const chaveAvisosPremio = 'premiosVistos';
+let dadosPremiosClube = null;
+let rankingCompleto = false;
 function clientesDoClube(){
   const grupos = new Map();
   for (const ag of S.ags){
@@ -952,10 +975,60 @@ function clientesDoClube(){
     return { chave, nome, perfil, pedidos, resgates };
   }).sort((a, b) => b.perfil.ultimaVisita.localeCompare(a.perfil.ultimaVisita) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
-function fichaClube(cliente, missoes, catalogo, aberta){
-  const { chave, nome, perfil, pedidos, resgates } = cliente;
+function dadosClube(){
+  if (dadosPremiosClube?.agenda === S.ags && dadosPremiosClube?.config === S.cfg) return dadosPremiosClube;
+  const clube = R.cfgDe(C());
+  const catalogo = clube.ativo ? clube.catalogo : [];
+  const clientes = clientesDoClube().map(c => ({ ...c, premios: R.premiosDoPerfil(c.perfil, catalogo) }));
+  const liberados = clientes.flatMap(c => c.premios.disponiveis.map(p => ({
+    nome: c.nome, premio: p, chave: c.chave + '|' + R.chavePremio(p), visita: c.perfil.ultimaVisita
+  })));
+  dadosPremiosClube = { agenda: S.ags, config: S.cfg, clube, clientes, liberados };
+  return dadosPremiosClube;
+}
+function atualizarPremiosClube(){
+  const aviso = $('#avisoPremios');
+  const distintivo = $('#cl-distintivo');
+  if (!S.cfg || S.agendaSync !== 'pronta'){
+    aviso.hidden = distintivo.hidden = true;
+    return;
+  }
+  const { clube, liberados } = dadosClube();
+  const salvos = lsGet(chaveAvisosPremio) || [];
+  const ativos = new Set(liberados.map(x => x.chave));
+  const vistos = clube.ativo ? salvos.filter(k => ativos.has(k)) : salvos;
+  if (vistos.length !== salvos.length) lsSet(chaveAvisosPremio, vistos);
+  const lidos = new Set(vistos);
+  const quantidade = liberados.filter(x => !lidos.has(x.chave)).length;
+  distintivo.textContent = quantidade;
+  distintivo.hidden = !quantidade;
+  aviso.hidden = S.view !== 'agenda' || !quantidade;
+  $('#avisoPremiosTexto').textContent = quantidade === 1 ? '1 prêmio disponível para conferir no Clube.' : quantidade + ' prêmios disponíveis para conferir no Clube.';
+}
+function renderRanking(clube, clientes, liberados){
+  $('#cl-premios').hidden = $('#cl-ranking').hidden = !clube.ativo;
+  if (!clube.ativo) return;
+  const vistos = new Set(lsGet(chaveAvisosPremio) || []);
+  const pendentes = liberados.filter(x => !vistos.has(x.chave));
+  $('[data-act="marcarPremiosVistos"]').hidden = !pendentes.length || S.agendaSync !== 'pronta';
+  const destaque = [...liberados].sort((a, b) => Number(vistos.has(a.chave)) - Number(vistos.has(b.chave))
+    || b.visita.localeCompare(a.visita) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  $('#cl-liberados').innerHTML = destaque.map(x => `<li><b>${esc(x.nome)}</b>${vistos.has(x.chave) ? '' : ' <span class="chip">A conferir</span>'}<small>${esc(x.premio.nome)} · ${x.premio.custo} ⭐</small></li>`).join('')
+    || '<li class="muted">Nenhum prêmio disponível no momento.</li>';
+  const proximas = clientes.filter(c => c.premios.proximo).map(c => ({
+    nome: c.nome, premio: c.premios.proximo, faltam: c.premios.proximo.custo - c.premios.saldo
+  })).sort((a, b) => a.faltam - b.faltam || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const limite = 5;
+  $('#cl-proximas').innerHTML = (rankingCompleto ? proximas : proximas.slice(0, limite)).map(x =>
+    `<li><b>${esc(x.nome)}</b><small>${esc(x.premio.nome)} · ${x.faltam === 1 ? 'Falta 1 estrela' : 'Faltam ' + x.faltam + ' estrelas'}</small></li>`).join('')
+    || '<li class="muted">Nenhuma cliente com próximo prêmio calculado.</li>';
+  const botao = $('[data-act="verRankingCompleto"]');
+  botao.hidden = proximas.length <= limite;
+  botao.textContent = rankingCompleto ? 'Mostrar as 5 primeiras' : 'Ver ranking completo';
+}
+function fichaClube(cliente, missoes, aberta){
+  const { chave, nome, perfil, pedidos, resgates, premios } = cliente;
   const nivel = R.nivel(perfil.concluidos, C());
-  const premios = catalogo.filter(p => p.custo <= perfil.estrelas);
   const escolhida = missoes.find(m => m.id === filtrosClube.missao);
   const conquistas = missoes.filter(m => perfil.emblemas.includes(m.id));
   const progresso = escolhida && perfil.progresso[escolhida.id];
@@ -973,8 +1046,9 @@ function fichaClube(cliente, missoes, catalogo, aberta){
         const status = ok ? '✓ Concluída' : meta.impedida ? 'Falta registrada' : meta.atual + ' de ' + meta.alvo;
         return `<li><div><b>${esc(m.ic)} ${esc(m.nome)}</b><small>${esc(m.como)}</small></div><strong class="${ok ? 'cl-ok' : ''}">${status}</strong></li>`;
       }).join('') || '<li>Nenhuma missão ativa.</li>'}</ul>
-      <h3>Benefícios</h3><p>${premios.length ? 'Disponíveis com o saldo atual' : 'Ainda não há prêmio disponível com este saldo.'}</p>
-      ${premios.length ? '<ul>' + premios.map(p => '<li>' + esc(p.nome) + ' · ' + p.custo + ' ⭐</li>').join('') + '</ul>' : ''}
+      <h3>Benefícios</h3><p>${premios.disponiveis.length ? 'Disponíveis com o saldo atual' : 'Ainda não há prêmio disponível com este saldo.'}</p>
+      ${perfil.reservadas ? `<p class="muted small">${perfil.reservadas} ⭐ vinculadas a resgates em aberto</p>` : ''}
+      ${premios.disponiveis.length ? '<ul>' + premios.disponiveis.map(p => '<li>' + esc(p.nome) + ' · ' + p.custo + ' ⭐</li>').join('') + '</ul>' : ''}
       ${pedidos.length || resgates.length ? '<h3>Resgates</h3><ul>' + historico(pedidos, 'Solicitado') + historico(resgates, 'Utilizado') + '</ul>' : ''}
     </div></details>`;
 }
@@ -989,9 +1063,9 @@ function renderClube(){
     : cache ? 'Exibindo os dados salvos neste aparelho enquanto a agenda sincroniza.' : 'Carregando os dados do clube…';
   $('#cl-conteudo').hidden = !(sincronizado || cache);
   if (!(sincronizado || cache)) return;
-  const clientes = clientesDoClube();
+  const { clientes, clube, liberados } = dadosClube();
   const missoes = R.emblemas(C());
-  const clube = R.cfgDe(C());
+  renderRanking(clube, clientes, liberados);
   $('#cl-pausado').hidden = clube.ativo;
   $('#cl-total').textContent = clientes.length;
   $('#cl-conquistas').textContent = clientes.reduce((n, c) => n + c.perfil.emblemas.length, 0);
@@ -1016,11 +1090,11 @@ function renderClube(){
     const conquistou = missao ? c.perfil.emblemas.includes(missao) : c.perfil.emblemas.length > 0;
     if (filtrosClube.situacao === 'andamento') return missoes.some(m => (!missao || m.id === missao) && !c.perfil.emblemas.includes(m.id) && !c.perfil.progresso[m.id].impedida && c.perfil.progresso[m.id].atual > 0);
     if (filtrosClube.situacao === 'pedidos' && !c.pedidos.length) return false;
-    if (filtrosClube.situacao === 'premios' && !clube.catalogo.some(p => p.custo <= c.perfil.estrelas)) return false;
+    if (filtrosClube.situacao === 'premios' && !c.premios.disponiveis.length) return false;
     return filtrosClube.situacao !== 'concluidas' || conquistou;
   });
   const abertas = new Set([...el.querySelectorAll('details[open]')].map(d => d.dataset.cliente));
-  $('#cl-lista').innerHTML = resultado.map(c => fichaClube(c, missoes, clube.catalogo, abertas.has(c.chave))).join('')
+  $('#cl-lista').innerHTML = resultado.map(c => fichaClube(c, missoes, abertas.has(c.chave))).join('')
     || '<p class="empty">' + (clientes.length ? 'Nenhuma cliente corresponde aos filtros.' : 'As clientes aparecem aqui quando tiverem um agendamento com WhatsApp.') + '</p>';
   $('#cl-encontradas').textContent = resultado.length === 1 ? '1 cliente' : resultado.length + ' clientes';
 }
@@ -1153,6 +1227,13 @@ function lerAjustes(){
 /* ================= AÇÕES (cliques) ================= */
 const ACTS = {
   abrirClube: () => go('clube'),
+  verPremios: () => { go('clube'); $('#cl-premios').scrollIntoView({ block: 'start' }); },
+  marcarPremiosVistos: () => {
+    if (S.agendaSync !== 'pronta') return;
+    lsSet(chaveAvisosPremio, dadosClube().liberados.map(x => x.chave));
+    render();
+  },
+  verRankingCompleto: () => { rankingCompleto = !rankingCompleto; renderClube(); },
   verConquistas: d => {
     filtrosClube.missao = d.id;
     filtrosClube.situacao = 'concluidas';
@@ -1299,7 +1380,7 @@ async function syncPerfis(){
   const atual = Object.fromEntries(S.perfis.map(p => [p.id, p]));
   for (const [k, ags] of Object.entries(grupos)){
     const p = R.calcular(ags, S.cfg, k); const o = atual[k] || {};
-    const igual = ['nome', 'concluidos', 'ganhas', 'usadas', 'estrelas', 'ultimaVisita'].every(x => o[x] === p[x]) && JSON.stringify(o.emblemas || []) === JSON.stringify(p.emblemas);
+    const igual = ['nome', 'concluidos', 'ganhas', 'usadas', 'estrelas', 'reservadas', 'ultimaVisita'].every(x => o[x] === p[x]) && JSON.stringify(o.emblemas || []) === JSON.stringify(p.emblemas);
     if (igual) continue;
     const novos = p.emblemas.filter(e => !(o.emblemas || []).includes(e));
     try { await store.set('perfis', k, { ...p, novos: novos.length ? novos : (o.novos || []), atualizadoEm: Date.now() }); }

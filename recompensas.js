@@ -65,6 +65,15 @@
   const proximoNivel = (concluidos, cfg) => niveis(cfg).find(n => n.min > concluidos) || null;
   /** "R$10 de desconto" → 10 */
   const desconto = nome => { const m = /R\$\s*(\d+(?:[.,]\d+)?)/i.exec(nome || ''); return m && /desconto/i.test(nome) ? Number(m[1].replace(',', '.')) : 0; };
+  const custoReservado = ags => ags.reduce((total, a) => {
+    return total + (a && ['pendente', 'confirmado'].includes(a.status) ? Math.max(0, Number(a.recompensa?.custo) || 0) : 0);
+  }, 0);
+  const chavePremio = p => p.custo + '|' + p.nome;
+  function premiosDoPerfil(perfil, catalogo, reservadasNestaConta = 0){
+    const reservadas = Math.max(Number(perfil?.reservadas) || 0, reservadasNestaConta);
+    const saldo = Math.max(0, (Number(perfil?.estrelas) || 0) - reservadas);
+    return { saldo, disponiveis: catalogo.filter(p => p.custo <= saldo), proximo: catalogo.find(p => p.custo > saldo) };
+  }
 
   /** Calcula o perfil de uma cliente a partir dos agendamentos dela */
   function calcular(ags, cfg, k, incluirProgresso = false) {
@@ -95,7 +104,7 @@
     return {
       nome: ultimo.trim().split(/\s+/)[0] || 'Cliente',
       concluidos: conc.length,
-      ganhas, usadas, estrelas: Math.max(0, ganhas - usadas),
+      ganhas, usadas, estrelas: Math.max(0, ganhas - usadas), reservadas: custoReservado(ags),
       emblemas: emblemas(cfg).filter(e => {
         const m = progresso[e.id];
         return !m.impedida && m.atual >= m.alvo;
@@ -105,5 +114,5 @@
     };
   }
 
-  window.RECOMP = { PADRAO, EMBLEMAS, NIVEIS, emblemas, niveis, cfgDe, chave, nivel, proximoNivel, desconto, calcular };
+  window.RECOMP = { PADRAO, EMBLEMAS, NIVEIS, emblemas, niveis, cfgDe, chave, nivel, proximoNivel, desconto, calcular, custoReservado, chavePremio, premiosDoPerfil };
 })();

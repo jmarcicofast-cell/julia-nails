@@ -13,7 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Great+Vibes&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js"></script>
 <script src="natal.js"></script>
-<script src="recompensas.js"></script>
+<script src="recompensas.js?v=ranking"></script>
 <script src="qrcode.js"></script>
 <script src="mamae-noel.js"></script>
 <script>try{if(localStorage.getItem("natalOff")==="1")document.documentElement.removeAttribute("data-natal")}catch(e){}</script>
@@ -188,6 +188,8 @@ body:not(.sem-login) #acesso{display:none}
 [data-natal] .foot{font-family:"Great Vibes",cursive;font-size:26px;color:var(--gold)}
 
 /* ===== PERFIL E RECOMPENSAS ===== */
+.premio-agenda{border-color:var(--gold);background:var(--card);scroll-margin-top:84px}
+.premio-agenda h3{font-size:20px}
 .pf-top{text-align:center;padding:22px 16px;background:radial-gradient(120% 100% at 50% 0%,#b3222c,#7d121b);color:#fff6e6;border:0;position:relative;overflow:hidden}
 :root:not([data-natal]) .pf-top{background:linear-gradient(160deg,var(--rose),#8f3358)}
 .pf-top .av{width:72px;height:72px;margin:0 auto;border-radius:50%;background:#fff6e6;color:#8e1620;display:grid;place-items:center;font:700 30px Fraunces,serif;box-shadow:0 0 0 4px #e0b65a}
@@ -286,6 +288,10 @@ body:not(.sem-login) #acesso{display:none}
 
 <main class="wrap">
   <section class="view on" id="v-agendar">
+    <div class="card stack premio-agenda" id="premioAgenda" hidden>
+      <div role="status"><h3>Você tem um prêmio disponível!</h3><p id="premioAgendaNome"></p></div>
+      <button class="btn p" id="premioAgendaUsar" data-act="usarRec">Usar neste agendamento</button>
+    </div>
     <div id="passos"><p class="muted center mt">Carregando horários…</p></div>
     <div class="card enc stack">
       <div><b>Não encontrou um horário bom?</b><p class="muted small">Deixe seu nome na lista de encaixe. Se abrir uma vaga, você recebe uma mensagem.</p></div>
@@ -464,7 +470,7 @@ function slotsDoDia(cfg, ocupados, dataStr, dur, antecH){
 /* ================= ESTADO ================= */
 const S = { cfg: null, ocup: [], selecao: new Map(), dia: null, hora: null, meus: {}, msgs: [], conv: null };
 const me = () => lsGet('cliente') || {};
-const salvarMe = (nome, telefone) => { lsSet('cliente', { nome, telefone }); ligarPerfil(); };
+const salvarMe = (nome, telefone) => { lsSet('cliente', { nome, telefone }); lsSet('clienteContaUid', S.user?.uid || null); ligarPerfil(); };
 const meusIds = () => lsGet('meusAgs') || [];
 const servicosSel = () => (S.cfg?.servicos || []).filter(s => S.selecao.has(s.id));
 const addsSel = s => (s.adicionais || []).filter(a => S.selecao.get(s.id)?.has(a.id));
@@ -510,6 +516,7 @@ function go(v){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   S.tab = v;
+  if (v === 'agendar') renderPremioAgenda();
   if (v === 'chat') abrirChatSeTiver();
   if (v === 'meus') renderMeus();
   if (v === 'perfil') renderPerfil();
@@ -627,7 +634,9 @@ $('#dados').addEventListener('submit', async e => {
   if (!$('#aceiteBox').hidden && !f.aceite.checked){ toast('Marque que leu e aceita os pré-requisitos'); return; }
   const pedido = pedidoAtual(); const c = S.cfg;
   if (!livre(S.dia, S.hora, pedido.duracao)){ toast('Esse horário acabou de ser ocupado. Escolha outro.'); S.hora = null; renderPassos(); return; }
-  const recV = f.querySelector('[name=rec]')?.value || ''; const recP = recV ? R.cfgDe(c).catalogo.find(x => `${x.custo}|${x.nome}` === recV) : null;
+  const recV = f.querySelector('[name=rec]')?.value || '';
+  const recP = recV && R.chave(tel) === S.perfilKey && premiosDaCliente().disponiveis.find(p => R.chavePremio(p) === recV);
+  if (recV && !recP){ toast('Confira o WhatsApp e o saldo do prêmio antes de continuar.'); return; }
   const id = uid();
   const fim = toHM(toMin(S.hora) + pedido.duracao);
   const ag = {
@@ -715,9 +724,11 @@ async function enviarPedido(id, ag, btn){
     btn.textContent = txt;
     $('#btnEnviar').disabled = false;
   }
-  lsSet('meusAgs', [id, ...meusIds()].slice(0, 20)); watchMeus();
+  lsSet('meusAgs', [id, ...meusIds()].slice(0, 20));
+  S.meus[id] = { id, ...ag };
+  watchMeus();
   const f = $('#dados'); f.obs.value = ''; f.deco.value = ''; f.aceite.checked = false;
-  S.selecao.clear(); S.dia = null; S.hora = null; S.recSel = ''; renderPassos();
+  S.selecao.clear(); S.dia = null; S.hora = null; S.recSel = ''; renderPassos(); renderPremioAgenda();
   const w = S.cfg.whatsapp; const en = ag.entrada;
   const msg = `Oi! Acabei de pedir um horário pelo link 💅\n${ag.servicoNome} · ${dataLonga(ag.data)} às ${ag.ini}\nNome: ${ag.nome}\nCódigo do pedido: ${id}` + (ag.deco ? `\nDecoração: ${ag.deco}` : '') + (en ? `\n\nJá paguei a entrada de ${brl(en.valor)} no ${en.forma === 'cartao' ? 'cartão' : 'Pix'}. Segue o comprovante:` : '');
   sheet(`<div class="stack center">${natalOn() && window.MamaeNoel ? MamaeNoel.comemorando() : '<div class="ok">💅</div>'}<h2>Pedido enviado!</h2>
@@ -760,7 +771,7 @@ const unsubMeus = {};
 function watchMeus(){
   meusIds().forEach(id => {
     if (unsubMeus[id]) return;
-    unsubMeus[id] = store.watchDoc('agendamentos', id, a => { S.meus[id] = a; if (S.tab === 'meus') renderMeus(); });
+    unsubMeus[id] = store.watchDoc('agendamentos', id, a => { S.meus[id] = a; atualizarPerfilVisivel(); if (S.tab === 'meus') renderMeus(); });
   });
 }
 function renderMeus(){
@@ -773,11 +784,51 @@ function renderMeus(){
 
 /* ================= PERFIL E RECOMPENSAS ================= */
 let unsubPerfil = null;
+function limparPerfil(){
+  unsubPerfil && unsubPerfil();
+  unsubPerfil = null;
+  S.perfilKey = null;
+  S.perfil = undefined;
+  S.recSel = '';
+}
 function ligarPerfil(){
   const k = R.chave(me().telefone);
-  if (!k || k === S.perfilKey) return;
-  S.perfilKey = k; S.perfil = undefined; unsubPerfil && unsubPerfil();
-  unsubPerfil = store.watchDoc('perfis', k, p => { S.perfil = p; avisarEmblemas(); if (S.tab === 'perfil') renderPerfil(); if (S.tab === 'agendar') renderRecBox(); }, () => { S.perfil = null; if (S.tab === 'perfil') renderPerfil(); });
+  if (k && k === S.perfilKey) return;
+  limparPerfil();
+  if (!k){ atualizarPerfilVisivel(); return; }
+  S.perfilKey = k;
+  const atualizar = p => {
+    if (S.perfilKey !== k) return;
+    S.perfil = p;
+    atualizarPerfilVisivel();
+  };
+  unsubPerfil = store.watchDoc('perfis', k, atualizar, () => atualizar(null));
+  atualizarPerfilVisivel();
+}
+function premiosDaCliente(){
+  const catalogo = recOn() && S.perfil ? R.cfgDe(S.cfg).catalogo : [];
+  const ags = Object.values(S.meus).filter(a => a && a.clienteUid === S.user?.uid && R.chave(a.telefone) === S.perfilKey);
+  return R.premiosDoPerfil(S.perfil, catalogo, R.custoReservado(ags));
+}
+function renderPremioAgenda(){
+  const aviso = $('#premioAgenda');
+  const daConta = S.user?.telefone && R.chave(S.user.telefone) === S.perfilKey;
+  const disponiveis = daConta ? premiosDaCliente().disponiveis : [];
+  const premio = disponiveis[disponiveis.length - 1];
+  aviso.hidden = !premio;
+  if (!premio) return;
+  $('#premioAgendaNome').textContent = premio.nome + ' · ' + premio.custo + ' ⭐';
+  const botao = $('#premioAgendaUsar');
+  botao.dataset.v = R.chavePremio(premio);
+  const selecionado = S.recSel === botao.dataset.v;
+  botao.textContent = selecionado ? 'Prêmio selecionado' : 'Usar neste agendamento';
+  botao.disabled = selecionado;
+}
+function atualizarPerfilVisivel(){
+  avisarEmblemas();
+  if (S.tab === 'perfil') renderPerfil();
+  if (S.tab === 'agendar') renderRecBox();
+  renderPremioAgenda();
 }
 const perfilAtual = () => S.perfil || { nome: pn(me().nome), concluidos: 0, ganhas: 0, usadas: 0, estrelas: 0, emblemas: [] };
 const pn = n => String(n || '').trim().split(/\s+/)[0];
@@ -808,22 +859,21 @@ function renderPerfilBase(){
   }
   const p = perfilAtual(); const rc = R.cfgDe(S.cfg);
   const nv = R.nivel(p.concluidos, S.cfg); const px = R.proximoNivel(p.concluidos, S.cfg);
-  const prox = rc.catalogo.find(x => x.custo > p.estrelas);
-  const base = prox ? (rc.catalogo.filter(x => x.custo <= p.estrelas).pop()?.custo || 0) : 0;
-  const pctProx = prox ? Math.min(100, Math.round((p.estrelas - base) / (prox.custo - base) * 100)) : 100;
+  const { saldo, proximo: prox } = premiosDaCliente();
+  const pctProx = prox ? Math.round(saldo / prox.custo * 100) : 100;
   const vistosK = 'emblemasVistos:' + S.perfilKey; const vistos = lsGet(vistosK) || [];
   const novos = (p.emblemas || []).filter(e => !vistos.includes(e));
   el.innerHTML = `
     <div class="card pf-top"><span class="gorro xmas">🎅</span><div class="av">${esc((p.nome || m.nome || '?').charAt(0).toUpperCase())}</div>
       <h2>${esc(p.nome && p.nome !== 'Cliente' ? p.nome : pn(m.nome) || 'Você')}</h2><div class="nv">${nv.ic} Nível ${nv.nome}</div>
-      <div class="pf-stats"><div><b>${p.estrelas}</b><span>estrelinhas ⭐</span></div><div><b>${p.concluidos}</b><span>atendimentos</span></div><div><b>${(p.emblemas || []).length}/${R.emblemas(S.cfg).length}</b><span>emblemas</span></div></div>
+      <div class="pf-stats"><div><b>${saldo}</b><span>estrelas disponíveis</span></div><div><b>${p.concluidos}</b><span>atendimentos</span></div><div><b>${(p.emblemas || []).length}/${R.emblemas(S.cfg).length}</b><span>emblemas</span></div></div>
       ${px ? `<p class="small" style="margin-top:12px;color:#f6dcc8">Faltam ${px.min - p.concluidos} atendimento(s) para o nível ${px.ic} ${px.nome}</p>` : '<p class="small" style="margin-top:12px;color:#f3d58c">Você chegou ao nível máximo 💎</p>'}</div>
     <div class="card stack"><div class="row between"><h3>Próximo mimo</h3><span class="chip" style="background:var(--gold-soft);color:var(--gold)">${p.estrelas}⭐</span></div>
-      ${prox ? `<p class="small"><b>${esc(prox.nome)}</b> · faltam ${prox.custo - p.estrelas}⭐</p><div class="prog"><i style="width:${pctProx}%"></i></div>` : '<p class="small">Você já pode trocar qualquer mimo da lista! 🎉</p>'}
+      ${prox ? `<p class="small"><b>${esc(prox.nome)}</b> · faltam ${prox.custo - saldo}⭐</p><div class="prog"><i style="width:${pctProx}%"></i></div>` : S.perfil && rc.catalogo.length ? '<p class="small">Você já pode trocar qualquer mimo da lista! 🎉</p>' : ''}
       ${S.perfil === undefined ? '<p class="muted small">Carregando suas estrelinhas…</p>' : !S.perfil ? '<p class="muted small">Suas estrelinhas aparecem aqui depois do seu primeiro agendamento confirmado.</p>' : ''}</div>
     <div class="card stack"><h3>Emblemas</h3><div class="badges">${R.emblemas(S.cfg).map(e => { const on = (p.emblemas || []).includes(e.id); return `<button class="bdg ${on ? '' : 'off'} ${novos.includes(e.id) ? 'novo' : ''}" data-act="emblema" data-id="${e.id}"><div class="md">${on ? e.ic : '🔒'}</div>${esc(e.nome)}</button>`; }).join('')}</div></div>
     <div class="card"><h3>Troque suas estrelinhas</h3><p class="muted small" style="margin-top:4px">Escolha o mimo na hora de agendar. Ele é aplicado no dia do atendimento.</p>
-      ${rc.catalogo.map(x => { const ok = p.estrelas >= x.custo; return `<div class="prem ${ok ? 'ok' : ''}"><span class="cu">${x.custo}⭐</span><span class="tx">${esc(x.nome)}<small>${ok ? 'Disponível pra você!' : `Faltam ${x.custo - p.estrelas}⭐`}</small></span>${ok ? `<button class="btn s p" data-act="usarRec" data-v="${esc(x.custo + '|' + x.nome)}">Usar</button>` : ''}</div>`; }).join('')}</div>
+      ${rc.catalogo.map(x => { const ok = saldo >= x.custo; return `<div class="prem ${ok ? 'ok' : ''}"><span class="cu">${x.custo}⭐</span><span class="tx">${esc(x.nome)}<small>${ok ? 'Disponível pra você!' : `Faltam ${x.custo - saldo}⭐`}</small></span>${ok ? `<button class="btn s p" data-act="usarRec" data-v="${esc(R.chavePremio(x))}">Usar</button>` : ''}</div>`; }).join('')}</div>
     <div class="card"><h3>Como ganhar estrelinhas</h3><ul class="small" style="margin:8px 0 0;padding-left:18px;line-height:1.7">
       <li><b>+${rc.porAtendimento}⭐</b> a cada atendimento concluído</li>
       ${rc.bonusNatal && natalOn() ? `<li><b>+${rc.bonusNatal}⭐ de bônus</b> nos atendimentos da Agenda de Natal 🎄</li>` : ''}
@@ -833,12 +883,11 @@ function renderPerfilBase(){
 }
 function renderRecBox(){
   const box = $('#recBox'); if (!box) return;
-  const p = S.perfil; const rc = recOn() ? R.cfgDe(S.cfg) : null;
-  const disp = rc && p ? rc.catalogo.filter(x => x.custo <= p.estrelas) : [];
+  const { saldo, disponiveis: disp } = premiosDaCliente();
   if (!disp.length){ box.innerHTML = ''; return; }
-  const atual = box.querySelector('select')?.value ?? S.recSel ?? '';
-  box.innerHTML = `<div class="recsel"><label class="f" style="color:var(--gold)">🎁 Você tem ${p.estrelas}⭐ — quer usar um mimo?</label><select name="rec"><option value="">Agora não, guardar minhas estrelas</option>${disp.map(x => { const v = `${x.custo}|${x.nome}`; return `<option value="${esc(v)}" ${v === atual ? 'selected' : ''}>${esc(x.nome)} (${x.custo}⭐)</option>`; }).join('')}</select></div>`;
+  box.innerHTML = `<div class="recsel"><label class="f" for="recPremio" style="color:var(--gold)">🎁 Você tem ${saldo}⭐ disponíveis. Escolha se quer usar um prêmio.</label><select id="recPremio" name="rec"><option value="">Agora não, guardar minhas estrelas</option>${disp.map(x => { const v = R.chavePremio(x); return `<option value="${esc(v)}" ${v === S.recSel ? 'selected' : ''}>${esc(x.nome)} (${x.custo}⭐)</option>`; }).join('')}</select></div>`;
 }
+$('#recBox').addEventListener('change', e => { S.recSel = e.target.value; renderPremioAgenda(); });
 
 /* ================= CHAT ================= */
 let unsubMsgs = null, unsubConv = null;
@@ -908,9 +957,15 @@ const ACTS = {
   encaixe: () => formEncaixe(),
   irAgendar: () => go('agendar'),
   emblema: d => { const e = R.emblemas(S.cfg).find(x => x.id === d.id); if (!e) return; const on = (perfilAtual().emblemas || []).includes(d.id); toast(`${e.ic} ${e.nome} — ${on ? 'conquistado!' : e.como}`); },
-  usarRec: d => { S.recSel = d.v; go('agendar'); toast('Escolha o serviço e o horário — o mimo já fica selecionado 🎁'); },
+  usarRec: d => {
+    if (!premiosDaCliente().disponiveis.some(p => R.chavePremio(p) === d.v)) return;
+    S.recSel = d.v;
+    go('agendar');
+    renderRecBox();
+    toast('Prêmio selecionado. Escolha o serviço e o horário.');
+  },
   sairConta: async () => { if (!confirm('Sair da sua conta neste aparelho?')) return; await conta.sair(); },
-  trocarPerfil: () => { lsSet('cliente', {}); S.perfilKey = null; S.perfil = undefined; unsubPerfil && unsubPerfil(); unsubPerfil = null; renderPerfil(); },
+  trocarPerfil: () => { lsSet('cliente', {}); limparPerfil(); atualizarPerfilVisivel(); },
   copiarPix: () => { const c = S.pixAtual || ''; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => toast('Código Pix copiado ✓ Cole no app do banco')).catch(() => { const r = document.createRange(); r.selectNodeContents($('#pixCode')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Toque e segure para copiar'); }); }
 };
 document.addEventListener('change', e => {
@@ -940,7 +995,7 @@ const conta = {
     if (DEMO){ const cs = lsGet('demo:contas') || {}; if (cs[email]) throw { code: 'auth/email-already-in-use' }; if (senha.length < 6) throw { code: 'auth/weak-password' }; const u = { uid: uid(), email }; cs[email] = { uid: u.uid, senha }; lsSet('demo:contas', cs); await store.set('clientes', u.uid, { nome, telefone, email, criadoEm: Date.now() }); lsSet('demo:sessao', email); return conta.ligar(u); }
     const r = await fb.au.createUserWithEmailAndPassword(fb.auth, email, senha);
     try { await fb.au.updateProfile(r.user, { displayName: nome }); } catch (e) {}
-    S.novoCadastro = { nome, telefone };
+    S.novoCadastro = { uid: r.user.uid, nome, telefone };
     await store.set('clientes', r.user.uid, { nome, telefone, email, criadoEm: Date.now() });
     await conta.ligar(r.user);
   },
@@ -950,23 +1005,41 @@ const conta = {
   },
   async sair(){
     if (DEMO) lsSet('demo:sessao', null); else await fb.au.signOut(fb.auth);
-    S.user = null; lsSet('cliente', {}); document.body.classList.add('sem-login'); unsubContaAgs && unsubContaAgs();
+    sairDaConta();
   },
   async ligar(u){
     let p = null; try { p = await store.get('clientes', u.uid); } catch (e) { console.error(e); }
-    p = p || S.novoCadastro || {};
+    if (!DEMO && fb.auth.currentUser?.uid !== u.uid) return;
+    p = p || (S.novoCadastro?.uid === u.uid ? S.novoCadastro : {});
+    const guardado = lsGet('clienteContaUid') === u.uid ? me() : {};
     S.user = { uid: u.uid, email: u.email, nome: p.nome || u.displayName || '', telefone: p.telefone || '' };
-    if (S.user.nome || S.user.telefone) lsSet('cliente', { nome: S.user.nome, telefone: S.user.telefone });
+    lsSet('cliente', { nome: S.user.nome || guardado.nome, telefone: S.user.telefone || guardado.telefone });
+    lsSet('clienteContaUid', u.uid);
     document.body.classList.remove('sem-login');
     ligarPerfil(); vigiarAgsDaConta();
     if (S.tab === 'perfil') renderPerfil();
   }
 };
 let unsubContaAgs = null;
+function sairDaConta(){
+  S.user = null;
+  S.novoCadastro = null;
+  lsSet('cliente', {});
+  lsSet('clienteContaUid', null);
+  document.body.classList.add('sem-login');
+  unsubContaAgs && unsubContaAgs();
+  unsubContaAgs = null;
+  limparPerfil();
+  renderPremioAgenda();
+}
 function vigiarAgsDaConta(){
   unsubContaAgs && unsubContaAgs();
   if (!S.user) return;
-  unsubContaAgs = store.watchWhere('agendamentos', 'clienteUid', S.user.uid, lista => { lista.forEach(a => { S.meus[a.id] = a; }); if (S.tab === 'meus') renderMeus(); });
+  unsubContaAgs = store.watchWhere('agendamentos', 'clienteUid', S.user.uid, lista => {
+    lista.forEach(a => { S.meus[a.id] = a; });
+    atualizarPerfilVisivel();
+    if (S.tab === 'meus') renderMeus();
+  });
 }
 function telaAcesso(){
   let modo = 'entrar'; const f = $('#acForm');
@@ -1026,16 +1099,16 @@ async function iniciar(){
       $('#xTitulo').textContent = nt.titulo || 'Agenda de Natal'; $('#xNome').textContent = S.cfg.nome; $('#xBoas').textContent = S.cfg.boasVindas || '';
       const w = S.cfg.whatsapp; const b = $('#btnWhats'); b.hidden = !w; if (w) b.href = waLink(w, 'Oi! Vim pelo link de agendamento 💅');
     }
-    renderRegras(); renderPassos();
+    renderRegras(); renderPassos(); atualizarPerfilVisivel();
   });
   store.watch('ocupados', os => { S.ocup = os; renderPassos(); });
-  watchMeus(); vigiarConversa(); ligarPerfil();
+  watchMeus(); vigiarConversa();
   telaAcesso();
   carregamento.hidden = true;
   $('.ac-tabs').hidden = false;
   $('#acForm').hidden = false;
   if (DEMO){ const e = lsGet('demo:sessao'); const c = e && (lsGet('demo:contas') || {})[e]; if (c) conta.ligar({ uid: c.uid, email: e }); }
-  else fb.au.onAuthStateChanged(fb.auth, u => { if (u){ if (!S.user || S.user.uid !== u.uid) conta.ligar(u); } else { S.user = null; document.body.classList.add('sem-login'); } });
+  else fb.au.onAuthStateChanged(fb.auth, u => { if (u){ if (!S.user || S.user.uid !== u.uid) conta.ligar(u); } else if (S.user) sairDaConta(); });
 }
 iniciar().catch(e => { console.error(e); falhaInicial(); }).finally(() => clearTimeout(esperaInicial));
 </script>
