@@ -481,7 +481,8 @@ const LABEL = { pendente: 'Aguardando', confirmado: 'Confirmado', concluido: 'Co
 const N = window.NATAL;
 const precoDe = s => N.precoFinal(C(), s);
 const entRecebida = a => a.entrada && a.entrada.status === 'recebida' ? Number(a.entrada.valor) || 0 : 0;
-const chipEntrada = a => !a.entrada ? '' : a.entrada.status === 'recebida' ? `<span class="chip ent ok">Entrada ${brl(a.entrada.valor)} ✓</span>` : a.entrada.status === 'devolvida' ? `<span class="chip">Entrada devolvida</span>` : `<span class="chip ent">${a.entrada.forma === 'cartao' ? 'Cartão' : 'Pix'} de entrada ${brl(a.entrada.valor)} · conferir</span>`;
+const tituloEntrada = a => a.entrada?.integral ? 'Pagamento integral' : 'Entrada';
+const chipEntrada = a => !a.entrada ? '' : a.entrada.status === 'recebida' ? `<span class="chip ent ok">${tituloEntrada(a)} ${brl(a.entrada.valor)} ✓</span>` : a.entrada.status === 'devolvida' ? `<span class="chip">${tituloEntrada(a)} · devolvido</span>` : `<span class="chip ent">${tituloEntrada(a)} por ${a.entrada.forma === 'cartao' ? 'cartão' : 'Pix'} ${brl(a.entrada.valor)} · conferir</span>`;
 const R = window.RECOMP;
 const recOn = () => R.cfgDe(C()).ativo;
 const perfilDe = tel => { const k = R.chave(tel); return k ? R.calcular(S.ags.filter(a => R.chave(a.telefone) === k), C(), k) : null; };
@@ -526,9 +527,9 @@ function avisoSheet(titulo, texto, href, hrefLabel, extra){
     <button class="btn block" data-act="fechar">Fechar</button></div>`);
 }
 const quandoTxt = a => a.data === ymd(new Date()) ? 'hoje' : (() => { const t = new Date(); t.setDate(t.getDate() + 1); return a.data === ymd(t) ? 'amanhã' : dataLonga(a.data); })();
-const msgConfirmacao = a => `Oi ${pn(a.nome)}! Seu horário está confirmado ${N.natal(C()).ativo ? '🎄' : '💅'}\n${a.servicoNome}\n${dataLonga(a.data)} às ${a.ini}` + (entRecebida(a) ? `\n\nEntrada de ${brl(entRecebida(a))} recebida ✓\nRestante no dia: ${brl((Number(a.preco) || 0) - entRecebida(a))}` : '') + `\n\nLembrando: tolerância de 10 min de atraso e, em caso de falta, a entrada não é devolvida.\n\n${C().nome}`;
+const msgConfirmacao = a => `Oi ${pn(a.nome)}! Seu horário está confirmado ${N.natal(C()).ativo ? '🎄' : '💅'}\n${a.servicoNome}\n${dataLonga(a.data)} às ${a.ini}` + (entRecebida(a) ? `\n\n${tituloEntrada(a)} de ${brl(entRecebida(a))} confirmado ✓\nRestante no dia: ${brl(Math.max(0, N.r2((Number(a.preco) || 0) - entRecebida(a) - (a.entrada.desconto || 0))))}` : '') + `\n\nLembrando: tolerância de 10 min de atraso e, em caso de falta, a entrada não é devolvida.\n\n${C().nome}`;
 const msgLembrete = a => `Oi ${pn(a.nome)}! Passando pra lembrar do seu horário ${quandoTxt(a)} às ${a.ini} (${a.servicoNome}). Te espero! 💅`;
-const msgRecusa = a => `Oi ${pn(a.nome)}! Infelizmente não consigo te atender ${dataLonga(a.data)} às ${a.ini}.` + (a.entrada ? ` Se você já fez o Pix da entrada (${brl(a.entrada.valor)}), vou te devolver.` : '') + ` Se quiser, te coloco na minha lista de encaixe e te aviso assim que abrir uma vaga 💕`;
+const msgRecusa = a => `Oi ${pn(a.nome)}! Infelizmente não consigo te atender ${dataLonga(a.data)} às ${a.ini}.` + (a.entrada ? ` Se você já fez o pagamento (${brl(a.entrada.valor)}), vou te devolver.` : '') + ` Se quiser, te coloco na minha lista de encaixe e te aviso assim que abrir uma vaga 💕`;
 const msgEncaixe = e => `Oi ${pn(e.nome)}! Aqui é da ${C().nome} 💅 Abriu uma vaga de encaixe para ${e.servicoNome || 'o seu serviço'}. Ainda tem interesse? Me responde que eu te passo o horário!`;
 
 /* ================= RENDER ================= */
@@ -768,17 +769,20 @@ function segFormas(sel = 'pix'){
 }
 function formConcluir(a){
   const rec = recOn() && a.recompensa ? a.recompensa : null; const desc = rec ? R.desconto(rec.nome) : 0;
-  const ent = entRecebida(a); const resta = Math.max(0, (Number(a.preco) || 0) - ent - desc);
+  const ent = entRecebida(a); const quitado = Boolean(ent && a.entrada.integral);
+  const resta = Math.max(0, (Number(a.preco) || 0) - ent - desc);
   sheet(`<h2>Finalizar atendimento</h2><p class="muted mt">${esc(a.nome)} · ${esc(a.servicoNome)}</p>
-    ${ent ? `<div class="note mt">Entrada de ${brl(ent)} já recebida. Falta receber ${brl(resta)}.</div>` : ''}<form class="mt">
-    ${rec ? `<label class="tg field" style="font-weight:600"><input type="checkbox" name="rec" checked>🎁 Aplicar recompensa: ${esc(rec.nome)} (${rec.custo}⭐)</label>` : ''}
-    <div class="field"><label class="f">${ent ? 'Valor recebido agora (restante)' : 'Valor recebido'} (R$)</label><input name="valor" inputmode="decimal" required value="${String(N.r2(resta)).replace('.', ',')}"></div>
-    <div class="field"><label class="f">Forma de pagamento</label>${segFormas()}</div>
-    <div class="row mt"><button type="button" class="btn" data-act="fechar">Voltar</button><button class="btn p grow">Registrar pagamento</button></div></form>`, sh => {
+    ${quitado ? `<div class="note mt">Pagamento integral de ${brl(ent)} confirmado. Saldo de ${brl(0)}.</div>` : ent ? `<div class="note mt">Entrada de ${brl(ent)} já recebida. Falta receber ${brl(resta)}.</div>` : ''}<form class="mt">
+    ${rec ? `<label class="tg field" style="font-weight:600"><input type="checkbox" name="rec" ${quitado && desc ? (a.entrada.desconto ? 'checked disabled' : 'disabled') : 'checked'}>🎁 Aplicar recompensa: ${esc(rec.nome)} (${rec.custo}⭐)</label>` : ''}
+    ${quitado ? '' : `<div class="field"><label class="f">${ent ? 'Valor recebido agora (restante)' : 'Valor recebido'} (R$)</label><input name="valor" inputmode="decimal" required value="${String(N.r2(resta)).replace('.', ',')}"></div>
+    <div class="field"><label class="f">Forma de pagamento</label>${segFormas()}</div>`}
+    <div class="row mt"><button type="button" class="btn" data-act="fechar">Voltar</button><button class="btn p grow">${quitado ? 'Finalizar atendimento' : 'Registrar pagamento'}</button></div></form>`, sh => {
     const f = sh.querySelector('form');
     f.onsubmit = async e => {
-      e.preventDefault(); const valor = num(f.valor.value); const forma = f.forma.value;
-      await store.add('vendas', { data: a.data, descricao: a.servicoNome, tipo: 'servico', cliente: a.nome, valor, forma, agendamentoId: a.id, criadoEm: Date.now() });
+      e.preventDefault();
+      const valor = quitado ? 0 : num(f.valor.value);
+      const forma = quitado ? (a.entrada.forma === 'cartao' ? 'credito' : 'pix') : f.forma.value;
+      if (!quitado) await store.add('vendas', { data: a.data, descricao: a.servicoNome, tipo: 'servico', cliente: a.nome, valor, forma, agendamentoId: a.id, criadoEm: Date.now() });
       const upd = { status: 'concluido', valorPago: N.r2(valor + ent), forma };
       if (rec) upd.recompensa = { ...rec, aplicada: !!f.rec.checked };
       await store.set('agendamentos', a.id, upd);
@@ -787,7 +791,7 @@ function formConcluir(a){
   });
 }
 async function receberEntrada(a){
-  await store.add('vendas', { data: ymd(new Date()), descricao: a.servicoNome, tipo: 'entrada', cliente: a.nome, valor: Number(a.entrada.valor) || 0, forma: a.entrada.forma === 'cartao' ? 'credito' : 'pix', agendamentoId: a.id, criadoEm: Date.now() });
+  await store.set('vendas', 'entrada-' + a.id, { data: ymd(new Date()), descricao: a.servicoNome, tipo: a.entrada.integral ? 'servico' : 'entrada', cliente: a.nome, valor: Number(a.entrada.valor) || 0, forma: a.entrada.forma === 'cartao' ? 'credito' : 'pix', agendamentoId: a.id, criadoEm: Date.now() });
   const entrada = { ...a.entrada, status: 'recebida', recebidaEm: Date.now() };
   await store.set('agendamentos', a.id, { entrada });
   return { ...a, entrada };
@@ -1250,10 +1254,10 @@ const ACTS = {
   confirmar: async d => {
     const a = byId(d.id); if (!a) return;
     if (a.entrada && a.entrada.status === 'informada'){
-      sheet(`<div class="stack"><h2>Conferiu o ${a.entrada.forma === 'cartao' ? 'pagamento' : 'Pix'}?</h2><p class="muted">${esc(a.nome)} informou que pagou a entrada de <b>${brl(a.entrada.valor)}</b> ${a.entrada.forma === 'cartao' ? 'no cartão' : 'por Pix'} (${a.entrada.percentual || 50}% de ${brl(a.preco)}). Confira ${a.entrada.forma === 'cartao' ? 'nas vendas da sua plataforma de cartão' : 'no app do seu banco'} antes de confirmar.</p>
+      sheet(`<div class="stack"><h2>Conferiu o ${a.entrada.forma === 'cartao' ? 'pagamento' : 'Pix'}?</h2><p class="muted">${esc(a.nome)} informou que fez ${a.entrada.integral ? 'o pagamento integral' : 'o pagamento da entrada'} de <b>${brl(a.entrada.valor)}</b> ${a.entrada.forma === 'cartao' ? 'no cartão' : 'por Pix'} ${a.entrada.integral ? '' : ` (${a.entrada.percentual || 50}% de ${brl(a.preco)})`}. Confira ${a.entrada.forma === 'cartao' ? 'nas vendas da sua plataforma de cartão' : 'no app do seu banco'} antes de confirmar.</p>
         <button class="btn g block" data-act="entradaOk" data-id="${a.id}">Recebi — confirmar horário</button>
-        <a class="btn block" target="_blank" rel="noopener" href="${waLink(a.telefone, `Oi ${pn(a.nome)}! Ainda não localizei o pagamento da entrada de ${brl(a.entrada.valor)} para o seu horário de ${dataLonga(a.data)} às ${a.ini}. Pode me mandar o comprovante? 💕`)}">Não achei — pedir comprovante</a>
-        <button class="btn ghost block" data-act="semEntrada" data-id="${a.id}">Confirmar sem a entrada</button>
+        <a class="btn block" target="_blank" rel="noopener" href="${waLink(a.telefone, `Oi ${pn(a.nome)}! Ainda não localizei o pagamento de ${brl(a.entrada.valor)} para o seu horário de ${dataLonga(a.data)} às ${a.ini}. Pode me mandar o comprovante? 💕`)}">Não achei — pedir comprovante</a>
+        <button class="btn ghost block" data-act="semEntrada" data-id="${a.id}">Confirmar sem receber</button>
         <button class="btn block" data-act="fechar">Voltar</button></div>`);
       return;
     }
@@ -1262,7 +1266,7 @@ const ACTS = {
   entradaOk: async d => { const a = byId(d.id); if (!a) return; const x = await receberEntrada(a); await confirmarAg(x); },
   semEntrada: async d => { const a = byId(d.id); if (!a) return; await confirmarAg(a); },
   falta: async d => {
-    const a = byId(d.id); if (!a || !confirm(`Registrar que ${a.nome} faltou?` + (entRecebida(a) ? ` A entrada de ${brl(entRecebida(a))} fica com você.` : ''))) return;
+    const a = byId(d.id); if (!a || !confirm(`Registrar que ${a.nome} faltou?` + (entRecebida(a) ? ` ${a.entrada.integral ? 'O pagamento integral de' : 'A entrada de'} ${brl(entRecebida(a))} já foi recebido.` : ''))) return;
     await store.set('agendamentos', a.id, { status: 'falta', faltaEm: Date.now() }); await store.remove('ocupados', a.id);
     toast('Falta registrada · horário liberado');
   },
@@ -1275,8 +1279,8 @@ const ACTS = {
     const a = byId(d.id); if (!a || !confirm(`Cancelar o horário de ${a.nome}?`)) return;
     await store.set('agendamentos', a.id, { status: 'cancelado' }); await store.remove('ocupados', a.id);
     const ent = entRecebida(a);
-    if (ent && confirm(`A entrada de ${brl(ent)} já foi recebida. Vai devolver para ${a.nome}? (Se tocar em OK, a devolução entra como saída no financeiro.)`)){
-      await store.add('despesas', { descricao: `Devolução de entrada · ${a.nome}`, categoria: 'Devolução', valor: ent, data: ymd(new Date()), agendamentoId: a.id, criadoEm: Date.now() });
+    if (ent && confirm(`${tituloEntrada(a)} de ${brl(ent)} consta como recebido. Vai devolver para ${a.nome}? (Se tocar em OK, a devolução entra como saída no financeiro.)`)){
+      await store.add('despesas', { descricao: `Devolução · ${a.nome}`, categoria: 'Devolução', valor: ent, data: ymd(new Date()), agendamentoId: a.id, criadoEm: Date.now() });
       await store.set('agendamentos', a.id, { entrada: { ...a.entrada, status: 'devolvida', devolvidaEm: Date.now() } });
     }
     const n = S.enc.filter(e => e.status === 'aguardando').length;
