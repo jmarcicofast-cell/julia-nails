@@ -606,13 +606,13 @@ function renderPassos(){
     $('#entradaBox').innerHTML = en ? `<div class="ent"><span>Entrada para reservar (${pct()}%)</span><b>${brl(en)}</b><span class="tot">Restante no dia do atendimento</span><span class="tot" style="text-align:right">${brl(pr - en)}</span></div>` : '';
     renderRecBox();
     $('#decoBox').hidden = !natalOn(); $('#aceiteBox').hidden = !N.regras(c).length;
-    $('#btnEnviar').textContent = en ? 'Continuar para pagar a entrada' : 'Solicitar horário';
+    $('#btnEnviar').textContent = en ? 'Continuar para pagamento' : 'Solicitar horário';
     $('#btnEnviar').disabled = Boolean(semPagamento || S.enviando);
     const nota = $('#dadosNota');
     nota.textContent = semPagamento
       ? 'Para pagar este sinal em uma única cobrança, fale com a Júlia pelo WhatsApp.'
       : en
-        ? `No próximo passo você paga um único sinal ${pix && card ? 'por Pix ou cartão' : pix ? 'por Pix' : 'no cartão'}.`
+        ? 'Confira as opções de pagamento no próximo passo.'
         : 'O horário fica reservado e a confirmação chega pelo WhatsApp.';
     if (semPagamento && c.whatsapp){
       const contato = document.createElement('a');
@@ -650,19 +650,30 @@ $('#dados').addEventListener('submit', async e => {
   salvarMe(nome, tel);
   const en = N.valorEntrada(c, pedido.preco);
   if (!en){ enviarPedido(id, ag, $('#btnEnviar')); return; }
-  const pagamento = { cfg: c, card: cartaoPara(c, pedido), pix: N.temPix(c), percentual: pct() };
+  const pagamento = { cfg: c, card: cartaoPara(c, pedido), pix: N.temPix(c) };
   if (!pagamento.pix && !pagamento.card){ toast('O sinal único está indisponível. Fale com a Júlia.'); return; }
-  telaPix(id, ag, en, pagamento);
+  const desconto = recP ? R.desconto(recP.nome) : 0;
+  const total = N.r2(Math.max(0, ag.preco - desconto));
+  const integral = en === total;
+  const opcoes = [{ valor: en, card: pagamento.card, percentual: pct(), integral, desconto: integral ? desconto : 0 }];
+  const cartaoIntegral = N.linkCartao(c);
+  if (total > 0 && total !== en && (pagamento.pix || cartaoIntegral)){
+    opcoes.push({ valor: total, card: cartaoIntegral, percentual: 100, integral: true, desconto });
+  }
+  telaPagamento(id, ag, pagamento, opcoes);
 });
 function livre(dia, hora, duracao){
   return !!(S.cfg && dia && hora && duracao > 0 && slotsDoDia(S.cfg, S.ocup, dia, duracao, S.cfg.antecedenciaHoras).includes(hora));
 }
 
-function telaPix(id, ag, valor, pagamento, metodo = pagamento.pix ? 'pix' : 'cartao'){
-  const { cfg, pix, card, percentual } = pagamento;
+function telaPagamento(id, ag, pagamento, opcoes, indice = 0, metodo = pagamento.pix ? 'pix' : 'cartao'){
+  const { cfg, pix } = pagamento;
+  const { valor, card, percentual, integral, desconto = 0 } = opcoes[indice];
+  if (metodo === 'cartao' && !card) metodo = 'pix';
   const e = N.entradaCfg(cfg);
-  const topo = `<h2>Pague a entrada</h2>
-    <div class="ent"><span>${esc(ag.servicoNome)} · ${dataLonga(ag.data).split(',')[0]} ${ag.ini}</span><b>${brl(valor)}</b><span class="tot">${percentual}% de ${brl(ag.preco)} · restante no dia</span><span class="tot" style="text-align:right">${brl(ag.preco - valor)}</span></div>
+  const topo = `<h2>Pagamento do agendamento</h2>
+    ${opcoes.length > 1 ? `<div class="metodos" aria-label="Valor do pagamento">${opcoes.map((opcao, i) => `<button type="button" class="${i === indice ? 'on' : ''}" aria-pressed="${i === indice}" data-valor="${i}">${opcao.integral ? 'Pagar valor total' : 'Pagar só o sinal'} · ${brl(opcao.valor)}</button>`).join('')}</div>` : ''}
+    <div class="ent"><span>${esc(ag.servicoNome)} · ${dataLonga(ag.data).split(',')[0]} ${ag.ini}</span><b>${brl(valor)}</b><span class="tot">${integral ? (desconto ? `Restante no dia · desconto de ${brl(desconto)} aplicado` : 'Restante no dia') : `${percentual}% de ${brl(ag.preco)} · restante no dia`}</span><span class="tot" style="text-align:right">${brl(integral ? 0 : N.r2(ag.preco - valor))}</span></div>
     ${pix && card ? `<div class="metodos"><button class="${metodo === 'pix' ? 'on' : ''}" data-m="pix">💠 Pix</button><button class="${metodo === 'cartao' ? 'on' : ''}" data-m="cartao">💳 Cartão</button></div>` : ''}`;
   let corpo = '';
   if (metodo === 'pix'){
@@ -679,16 +690,17 @@ function telaPix(id, ag, valor, pagamento, metodo = pagamento.pix ? 'pix' : 'car
   sheet(`<div class="stack center">${topo}${corpo}
     <button class="btn g block" id="btnPaguei">Já paguei — enviar meu pedido</button>
     <p class="muted small" id="pagamentoStatus" role="status" hidden></p>
-    ${cfg.whatsapp ? `<a class="btn block" id="ajudaPagamento" href="${esc(waLink(cfg.whatsapp, `Oi, Júlia! Preciso de ajuda com o sinal do pedido ${id}, para ${dataLonga(ag.data)} às ${ag.ini}.`))}" target="_blank" rel="noopener" hidden>Falar com a Júlia</a>` : ''}
+    ${cfg.whatsapp ? `<a class="btn block" id="ajudaPagamento" href="${esc(waLink(cfg.whatsapp, `Oi, Júlia! Preciso de ajuda com o pagamento do pedido ${id}, para ${dataLonga(ag.data)} às ${ag.ini}.`))}" target="_blank" rel="noopener" hidden>Falar com a Júlia</a>` : ''}
     <button class="btn block" data-act="fechar">Voltar</button>
-    <p class="muted small">O horário só é garantido depois que a entrada for conferida. Em caso de falta, a entrada não é devolvida.</p></div>`, sh => {
-    sh.querySelectorAll('.metodos button').forEach(bt => bt.onclick = () => telaPix(id, ag, valor, pagamento, bt.dataset.m));
+    <p class="muted small">O horário só é garantido depois que o pagamento for conferido.${integral ? '' : ' Em caso de falta, a entrada não é devolvida.'}</p></div>`, sh => {
+    sh.querySelectorAll('[data-valor]').forEach(bt => bt.onclick = () => telaPagamento(id, ag, pagamento, opcoes, Number(bt.dataset.valor), metodo));
+    sh.querySelectorAll('[data-m]').forEach(bt => bt.onclick = () => telaPagamento(id, ag, pagamento, opcoes, indice, bt.dataset.m));
     sh.querySelector('#btnPaguei').onclick = ev => {
       if (!livre(ag.data, ag.ini, ag.duracao)){
         mostrarEnvio('Esse horário ficou indisponível. Se já pagou, guarde o comprovante e fale com a Júlia antes de fazer outro pagamento.', true);
         return;
       }
-      enviarPedido(id, { ...ag, entrada: { valor, percentual, forma: metodo, status: 'informada', informadaEm: Date.now() } }, ev.currentTarget);
+      enviarPedido(id, { ...ag, entrada: { valor, percentual, integral, desconto, forma: metodo, status: 'informada', informadaEm: Date.now() } }, ev.currentTarget);
     };
   });
 }
@@ -730,11 +742,11 @@ async function enviarPedido(id, ag, btn){
   const f = $('#dados'); f.obs.value = ''; f.deco.value = ''; f.aceite.checked = false;
   S.selecao.clear(); S.dia = null; S.hora = null; S.recSel = ''; renderPassos(); renderPremioAgenda();
   const w = S.cfg.whatsapp; const en = ag.entrada;
-  const msg = `Oi! Acabei de pedir um horário pelo link 💅\n${ag.servicoNome} · ${dataLonga(ag.data)} às ${ag.ini}\nNome: ${ag.nome}\nCódigo do pedido: ${id}` + (ag.deco ? `\nDecoração: ${ag.deco}` : '') + (en ? `\n\nJá paguei a entrada de ${brl(en.valor)} no ${en.forma === 'cartao' ? 'cartão' : 'Pix'}. Segue o comprovante:` : '');
+  const msg = `Oi! Acabei de pedir um horário pelo link 💅\n${ag.servicoNome} · ${dataLonga(ag.data)} às ${ag.ini}\nNome: ${ag.nome}\nCódigo do pedido: ${id}` + (ag.deco ? `\nDecoração: ${ag.deco}` : '') + (en ? `\n\nJá paguei ${en.integral ? 'o valor total' : 'a entrada'} de ${brl(en.valor)} ${en.forma === 'cartao' ? 'no cartão' : 'por Pix'}. Segue o comprovante:` : '');
   sheet(`<div class="stack center">${natalOn() && window.MamaeNoel ? MamaeNoel.comemorando() : '<div class="ok">💅</div>'}<h2>Pedido enviado!</h2>
     <p class="muted">${esc(ag.servicoNome)}<br><span>${dataLonga(ag.data)}</span> às ${ag.ini}</p>
     <p class="muted small">Código do pedido <b>${esc(id)}</b></p>
-    <p class="small">${en ? `Recebemos seu aviso de pagamento da entrada (${brl(en.valor)}). Assim que for conferido, seu horário é confirmado e você vê em <b>Meus horários</b>.` : 'Seu horário está reservado. Assim que for confirmado, você recebe uma mensagem e vê em <b>Meus horários</b>.'}</p>
+    <p class="small">${en ? `Recebemos seu aviso de pagamento ${en.integral ? 'integral' : 'da entrada'} (${brl(en.valor)}). Assim que for conferido, seu horário é confirmado e você vê em <b>Meus horários</b>.` : 'Seu horário está reservado. Assim que for confirmado, você recebe uma mensagem e vê em <b>Meus horários</b>.'}</p>
     ${recOn() ? `<p class="small" style="color:var(--gold);font-weight:700">⭐ Você ganha +${R.cfgDe(S.cfg).porAtendimento + (natalOn() ? R.cfgDe(S.cfg).bonusNatal : 0)} estrelinhas quando concluir este atendimento!${ag.recompensa ? `<br>🎁 Prêmio pedido: ${esc(ag.recompensa.nome)}` : ''}</p>` : ''}
     ${w ? `<a class="btn g block" target="_blank" rel="noopener" href="${waLink(w, msg)}">${en ? 'Enviar comprovante no WhatsApp' : 'Avisar no WhatsApp'}</a>` : ''}
     <button class="btn p block" data-act="fechar">Ok</button></div>`);
@@ -777,7 +789,7 @@ function watchMeus(){
 function renderMeus(){
   const el = $('#v-meus'); const lista = Object.values(S.meus).filter(Boolean).sort((a, b) => (b.data + b.ini).localeCompare(a.data + a.ini));
   const w = S.cfg?.whatsapp;
-  el.innerHTML = lista.length ? `<div class="card">${lista.map(a => `<div class="meu"><div><b>${esc(a.servicoNome)}</b><div class="muted small">${dataLonga(a.data)} às ${a.ini}</div>${a.entrada ? `<div class="small" style="margin-top:2px;color:${a.entrada.status === 'recebida' ? 'var(--green)' : 'var(--gold)'}">Entrada ${brl(a.entrada.valor)} · ${a.entrada.status === 'recebida' ? 'recebida ✓' : a.entrada.status === 'devolvida' ? 'devolvida' : 'em conferência'}</div>` : ''}</div><span class="chip ${a.status}">${LABEL[a.status] || a.status}</span></div>`).join('')}</div>
+  el.innerHTML = lista.length ? `<div class="card">${lista.map(a => `<div class="meu"><div><b>${esc(a.servicoNome)}</b><div class="muted small">${dataLonga(a.data)} às ${a.ini}</div>${a.entrada ? `<div class="small" style="margin-top:2px;color:${a.entrada.status === 'recebida' ? 'var(--green)' : 'var(--gold)'}">${a.entrada.integral ? 'Pagamento integral' : 'Entrada'} ${brl(a.entrada.valor)} · ${a.entrada.status === 'recebida' ? 'recebida ✓' : a.entrada.status === 'devolvida' ? 'devolvida' : 'em conferência'}</div>` : ''}</div><span class="chip ${a.status}">${LABEL[a.status] || a.status}</span></div>`).join('')}</div>
     ${w ? `<a class="btn block" target="_blank" rel="noopener" href="${waLink(w, 'Oi! Preciso falar sobre meu horário.')}">Precisa remarcar ou cancelar? Fale no WhatsApp</a>` : ''}`
     : `<div class="card center stack"><p class="muted">Você ainda não pediu horários por este aparelho.</p><button class="btn p" data-act="irAgendar">Agendar agora</button></div>`;
 }
